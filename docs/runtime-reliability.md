@@ -55,6 +55,8 @@ v2.0.3 的侧栏浮卡复用现有数据控制器和手动刷新合并机制，�
 | 用量目录迁移 | 目标目录必须不存在才 rename（Windows 的 rename 在目标已存在时直接失败）；目标为空目录或缺 `usage.json` 时回落旧路径读取，不合并、不覆盖；EXDEV/EPERM/占用失败保留旧数据并可诊断。 |
 | 额度历史采样 | 只在查询**成功**时采样（失败保留的旧数据不是「现在的额度」）；`onSample` 抛错就地吞掉，不影响调度与卡片。只接受带安全 `key` 且 pct 在 0–100 的条目，`null`／`""`／非数字一律视为「没有值」（`Number(null) === 0` 会把余额记成 0% 假点）；`constructor` 等原型链键单独挡掉。 |
 | 额度历史读取 | 仅 `?quota=1` 回传；按用量展示窗口裁剪（左缘多留一个切点前的锚点），再降采样到 ≤120 点（每段保留首尾，重置落差不会被抹平）。没有采样点的供应商不挂该字段，客户端据此决定要不要画折线。 |
+| 账号余额来源 | 没有 API Key 时，DeepSeek 余额改由 `ctx.deepseekAccount.getBalance()` 读取同一账户钱包（充值 + 赠送），条目形状与 API Key 路径一致；账号服务缺失时回到原来的 `off/auth`，不抛错。只发布能解析的钱包：空数组清掉旧值，不把未知余额写成 0。 |
+| 凭据来源变化 | `credentials/record-updated` 只认授权记录 `deepseek-account-platform/default`（登录途中先写的 device 记录忽略）。命中时使 `deepseek` 的在途查询失效并立即重查；`no-account` 与 `auth` 同档退避 30 分钟；`clear` 结果同时清掉 `lastSuccessAt`，界面不再把「账号未登录」和旧的数据时间并排显示。 |
 | 单一面板 | `createMonitorSurface` 是唯一浮层与页签状态（`host` + `tab` + `editing`），取代原先 `popover/detail/stats/dialog/page` 五个互斥布尔；概览一次只展开一个供应商，额度历史在首次展开时取一次并在同一面板会话内复用。关闭后焦点回到侧栏卡片，原生设置页接管同一份草稿与保存锁。 |
 | 样式注入 | `ensureStyle` 复用同一个 `<style data-plugin-css>` 并每次重写内容（热替换后不残留旧 CSS）；`test/css.mjs` 守「顶层不得出现无选择器声明」，清理旧浮层规则时若只剩换行后的声明，CSS 解析会把它们当作下一条规则的选择器并吞掉后续基础样式。 |
 

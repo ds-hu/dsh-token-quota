@@ -54,6 +54,10 @@ test("locale stays within the copy budget", () => {
   // 198 → 216：报告口径（UTC 今日/昨日）、分解列头（输入/请求数/到账…）与折叠说明的原子。
   // 说明这一类全部走 InfoHint，默认视图一条都不显示；预算守的是「默认视图的字数」，
   // 因此上限放宽，但每一条新增仍然是名词或标签，没有出现解释段落。
-  assert.ok(zh.size <= 216, `中文词典 ${zh.size} 键，超出预算`);
-  assert.ok(en.size <= 216, `英文词典 ${en.size} 键，超出预算`);
+  // 216 → 217：账号登录是一种凭据来源，供应商页的凭据 pill 需要自己的标签
+  // （账号登录 / Account login），与 API Key、Management Key 并列；没有新增说明文字。
+  // 217 → 218：账号登出是一种行状态（off + no-account），不能读成「尚未查询」；
+  // 状态 pill 需要自己的标签（账号未登录 / Account signed out）。
+  assert.ok(zh.size <= 218, `中文词典 ${zh.size} 键，超出预算`);
+  assert.ok(en.size <= 218, `英文词典 ${en.size} 键，超出预算`);
 });

@@ -228,6 +228,127 @@ test("A1 pure display table separates percentages, balances, report periods, zer
   assert.equal(helpers.supplierStatus(supplier([]), t), "尚未查询");
 });
 
+test("a balance entry says 余额 once: the kind label is not appended to a name that already carries it", () => {
+  const { helpers, t } = client(async () => response(payload("A")));
+  const cny = {
+    kind: "bal", key: "cny", name: "余额 · CNY",
+    nameSpec: { atom: "entryBalance", args: { currency: "CNY" } }, remain: "¥22.91", pct: null,
+  };
+  const metric = helpers.selectPrimaryMetric(supplier([cny]), t);
+  assert.equal(metric.name, "余额 · CNY");
+  assert.equal(metric.label, "", "名字已经带「余额」时不再追加同义词");
+  assert.equal(metric.text, "余额 · CNY · ¥22.91");
+  assert.equal([metric.name, metric.label].filter(Boolean).join(" "), "余额 · CNY", "紧凑行也不重复");
+  // 旧载荷没有 nameSpec、名字只有币种：标签仍补上「这是什么」，不退回键名
+  const legacy = helpers.selectPrimaryMetric(supplier([{ kind: "bal", name: "CNY", remain: "¥7" }]), t);
+  assert.equal(legacy.text, "CNY · 余额 · ¥7");
+});
+
+test("a balance-only card's second line names the metric once", async () => {
+  const state = payload("A", [supplier([
+    { kind: "bal", key: "cny", name: "余额 · CNY", nameSpec: { atom: "entryBalance", args: { currency: "CNY" } }, remain: "¥22.91", pct: null },
+  ], { id: "deepseek", name: "DeepSeek" })]);
+  state.active = { supplierId: "deepseek", name: "DeepSeek", model: "deepseek-v4.1-flash", at: Date.now() };
+  const host = client(async () => response(state));
+  let tree;
+  try {
+    tree = await mount(host);
+    await flush();
+    // 没有可画的百分比 → 第 2 行回落成主指标文字；这里曾经读成「余额 · CNY · 余额 · ¥22.91」
+    assert.equal(textOf(tree.root.findByProps({ className: "qm-l2" })), "余额 · CNY · ¥22.91");
+  } finally { await act(async () => tree?.unmount()); }
+});
+
+test("account-sourced balance names the login and never hides an unresolved reference", async () => {
+  const entry = {
+    kind: "bal", key: "cny", name: "余额 · CNY",
+    nameSpec: { atom: "entryBalance", args: { currency: "CNY" } }, remain: "¥22.68", pct: null,
+  };
+  const row = (extra) => supplier([entry], {
+    id: "deepseek", name: "DeepSeek",
+    meta: {
+      credentialClass: "api-key", credentialLabelKey: "apiKey", credentialLabel: "API Key",
+      needs: [{ key: "apiKey", label: "API Key", secret: true }],
+    },
+    ...extra,
+  });
+  const mountPage = async (state) => {
+    const host = client(async () => response(state));
+    const tree = await mount(host, {}, host.Page);
+    await act(async () => tab(tree, "供应商").props.onClick());
+    return tree;
+  };
+  const pill = (tree) => textOf(tree.root.findByProps({ className: "qm-page-pill" }));
+  const refState = (tree) => tree.root.findAllByProps({ className: "qm-ref-state" }).map(textOf);
+  const keyPlaceholder = (tree) => tree.root.findAllByType("input").find((node) => node.props.type === "password")?.props.placeholder;
+
+  // 账号给余额 + 未解析引用（无论名字来自扫描还是用户）：pill 读「账号登录」，引用照旧报未解析。
+  // 名字是否“自动填入”无法从配置里证明（扫描也会把用户同名引用记进 autoApiKeyEnv），所以不做来源推断。
+  let tree;
+  try {
+    tree = await mountPage(payload("DeepSeek", [row({
+      balanceSource: "account", accountSignedIn: true,
+      apiKeyEnv: "DEEPSEEK_API_KEY", keyRefResolved: false, keySet: false,
+    })]));
+    assert.equal(pill(tree), "账号登录", "凭据 pill 按真实来源读，不再写「API Key」");
+    await act(async () => button(tree, "配置").props.onClick());
+    assert.equal(pill(tree), "账号登录");
+    assert.deepEqual(refState(tree), ["引用 DEEPSEEK_API_KEY（未解析）"], "失效的引用不能因为余额来自账号而静默");
+    assert.equal(keyPlaceholder(tree), "引用 DEEPSEEK_API_KEY（未解析）");
+    await act(async () => tree.unmount());
+    tree = null;
+
+    // 同一条行里引用能解析：报「已解析」，pill 仍是账号
+    tree = await mountPage(payload("DeepSeek", [row({
+      balanceSource: "account", accountSignedIn: true,
+      apiKeyEnv: "DEEPSEEK_API_KEY", keyRefResolved: true, keySet: false,
+    })]));
+    await act(async () => button(tree, "配置").props.onClick());
+    assert.deepEqual(refState(tree), ["引用 DEEPSEEK_API_KEY（已解析）"]);
+    await act(async () => tree.unmount());
+    tree = null;
+
+    // 落库的字面密钥挡在引用前面（credentialOf 优先用它）：不再报引用状态，占位读「已设置」
+    tree = await mountPage(payload("DeepSeek", [row({
+      balanceSource: "account", accountSignedIn: true,
+      apiKeyEnv: "DEEPSEEK_API_KEY", keyRefResolved: false, keySet: true,
+    })]));
+    await act(async () => button(tree, "配置").props.onClick());
+    assert.deepEqual(refState(tree), [], "有字面密钥时引用是惰性的");
+    assert.equal(keyPlaceholder(tree), "已设置（留空保持不变）");
+    await act(async () => tree.unmount());
+    tree = null;
+
+    // 对照：API Key 路径，pill 与引用状态保持原读法
+    tree = await mountPage(payload("DeepSeek", [row({
+      apiKeyEnv: "DEEPSEEK_API_KEY", keyRefResolved: true, keySet: false,
+    })]));
+    assert.equal(pill(tree), "API Key");
+    await act(async () => button(tree, "配置").props.onClick());
+    assert.deepEqual(refState(tree), ["引用 DEEPSEEK_API_KEY（已解析）"]);
+  } finally { await act(async () => tree?.unmount()); }
+});
+
+test("a signed-out account row says so instead of 尚未查询, and keeps no stale data time", async () => {
+  const state = payload("DeepSeek", [supplier([], {
+    id: "deepseek", name: "DeepSeek", enabled: true, added: true, state: "off",
+    error: { code: "no-account", message: "未登录 DeepSeek 账号" },
+    headline: { kind: "amt", amt: "—" },
+    meta: { credentialClass: "api-key", credentialLabelKey: "apiKey", credentialLabel: "API Key", needs: [] },
+  })]);
+  const host = client(async () => response(state));
+  let tree;
+  try {
+    tree = await mount(host, {}, host.Page);
+    await act(async () => tab(tree, "概览").props.onClick());
+    const row = rowOf(tree, "deepseek");
+    const pill = row.findAll((node) => String(node.props?.className || "").startsWith("qm-pill "))[0];
+    assert.equal(textOf(pill), "账号未登录", "登出不是「尚未查询」");
+    await expand(tree, "deepseek");
+    assert.equal(tree.root.findAllByProps({ className: "qm-data-time" }).length, 0, "没有凭据来源就不报旧数据时间");
+  } finally { await act(async () => tree?.unmount()); }
+});
+
 test("metric rows group by kind and keep quota, balance and report columns", () => {
   const host = client(async () => response(payload("A")));
   const groups = host.helpers.metricRowsOf({ entries: [

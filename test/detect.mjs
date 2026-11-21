@@ -161,4 +161,45 @@ assert.equal(r3.patch.suppliers.deepseek.autoSource, "llm-pi-ai");
 assert.equal(r3.unfilled[0].reason, "no-key");
 console.log("✓ autoFillPatch：无密钥 → 只填引用、不启用，记 unfilled.no-key");
 
+// ---- 场景 4：DeepSeek 账号登录（无 API Key）→ 可自动启用，余额走账号服务 ----
+delete process.env.DEEPSEEK_API_KEY;
+const settings4 = rowsOf({ "llm-deepseek": { apiKeyEnv: "DEEPSEEK_API_KEY" } });
+const llm4 = {
+  listProviders: () => [{ id: "deepseek-official" }, { id: "deepseek-account" }],
+  listConfigurableProviders: () => [
+    { provider: "deepseek-official", displayName: "DeepSeek", settingsNs: "llm-deepseek", settingsPath: [] },
+    { provider: "deepseek-account", displayName: "DeepSeek Account", settingsNs: "llm-deepseek-account", settingsPath: [] },
+  ],
+};
+const accountCtx = (state) => ({
+  get: (name) => name === "settings" ? settings4 : name === "llm" ? llm4
+    : name === "deepseekAccount" ? { getState: async () => ({ status: state }) } : undefined,
+});
+const detected4 = await detectHarnessSuppliers(accountCtx("credential-stored"));
+const ds4 = detected4.find((d) => d.supplier === "deepseek");
+assert.equal(ds4.accountPresent, true, "账号登录是 DeepSeek 的可用凭据");
+assert.equal(ds4.keyPresent, false, "没有 API Key 也能查余额");
+const r4 = autoFillPatch(detected4, () => ({}), BASE_URL_DEFAULTS);
+assert.equal(r4.patch.suppliers.deepseek.enabled, true, "账号登录 → 自动启用（不需要 API Key）");
+assert.equal("apiKey" in r4.patch.suppliers.deepseek, false, "账号路径不伪造 API Key");
+assert.equal("apiKeyEnv" in r4.patch.suppliers.deepseek, false, "账号路径不写凭据引用");
+const accountRow = detected4.find((d) => d.route === "deepseek-account");
+assert.equal(accountRow.supplier, null, "账号路由不单独成行");
+assert.match(accountRow.reason, /账号已登录/, "账号路由给出并表原因");
+console.log("✓ detect：DeepSeek 账号登录 → 自动启用 deepseek，不写 Key/引用");
+
+// 未登录：不启用，仍记 unfilled.no-key；账号服务异常按未登录处理，不影响其它探测
+const detected5 = await detectHarnessSuppliers(accountCtx("signed-out"));
+assert.equal(detected5.find((d) => d.supplier === "deepseek").accountPresent, false);
+const r5 = autoFillPatch(detected5, () => ({}), BASE_URL_DEFAULTS);
+assert.equal(r5.patch.suppliers.deepseek?.enabled, undefined, "未登录不自动启用");
+assert.ok(r5.unfilled.some((u) => u.supplier === "deepseek" && u.reason === "no-key"));
+const brokenAccount = {
+  get: (name) => name === "settings" ? settings4 : name === "llm" ? llm4
+    : name === "deepseekAccount" ? { getState: async () => { throw new Error("account service down"); } } : undefined,
+};
+const detected6 = await detectHarnessSuppliers(brokenAccount);
+assert.equal(detected6.find((d) => d.supplier === "deepseek").accountPresent, false, "账号服务异常按未登录处理");
+console.log("✓ detect：账号未登录/异常 → 不启用、不抛错");
+
 console.log("\n自动探测单元测试全部通过 ✔");

@@ -13,12 +13,27 @@ English · [中文](README.md)
 
 ![The overview: suppliers with queryable quotas, and one usage-only row](docs/images/overview.png)
 
-Current version: **v2.7.0**. Requires **DSH ≥ 0.1.7-rc.2**; real desktop and Web verification runs on **DSH 0.2.0-rc.2**.
+Current version: **v2.8.0**. Requires **DSH ≥ 0.1.7-rc.2**; real desktop and Web verification runs on **DSH 0.2.0-rc.2**.
 
 The Plugins panel shows it as **Usage monitor** (Chinese **用量监控**): the icon is `icon.svg` in the package root, and the
 title and one-line description come from `meta` in `locale/zh.json` and `locale/en.json`.
 
 [npm](https://www.npmjs.com/package/@ds-hu/dsh-token-quota) · [Issues](https://github.com/ds-hu/dsh-token-quota/issues)
+
+## What's new in v2.8.0
+
+- **Balance from a signed-in DeepSeek account.** When no API key is configured, the balance comes from DSH's
+  DeepSeek account service for the same account wallet (top-up plus granted), and the supplier auto-enables
+  without a key. Signing in, signing out or switching accounts refreshes immediately. Without the account
+  service the old "no credential" behaviour stays; the account plan's periodic quota still has no client API.
+- **The sidebar no longer repeats "Balance".** A name that already reads `Balance · CNY` does not get another
+  `Balance` appended; the compact line and the text fallback each read it once.
+- **The credential block names the real source.** With an account-sourced balance the pill reads "Account login";
+  after sign-out the row says "Account signed out" instead of "Not queried", and the old balance and its data
+  time are cleared together.
+- **A broken credential reference is no longer silent.** An unresolved reference is still reported even when the
+  balance comes from the account; with a stored literal key the reference is inert and no longer misreported as
+  unresolved.
 
 ## What's new in v2.7.0
 
@@ -67,7 +82,7 @@ Earlier releases are recorded in [CHANGELOG](CHANGELOG.md).
 ## Install
 
 The plugin is published on npm as **`@ds-hu/dsh-token-quota`**. For offline deployment run `npm pack` in the source
-directory to get `ds-hu-dsh-token-quota-2.7.0.tgz` and install that archive. The package does not contain DeepSeek
+directory to get `ds-hu-dsh-token-quota-2.8.0.tgz` and install that archive. The package does not contain DeepSeek
 Harness itself; the first install may need to download dependencies.
 
 ### Windows desktop app
@@ -84,7 +99,7 @@ $desktopCli = 'D:\AI\DeepSeek- Harness\resources\runtime\cli\bin\dsh.cmd'
 For an offline install, pass the archive instead of the package name:
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.7.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
 & $desktopCli plugin --profile desktop add "file:$archivePath"
 ```
 
@@ -107,14 +122,14 @@ Offline install (run `npm pack` first to get the archive):
 Linux / macOS:
 
 ```bash
-dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.7.0.tgz"
+dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.8.0.tgz"
 dsh --profile web
 ```
 
 Windows PowerShell:
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.7.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
 dsh plugin --profile web add "file:$archivePath"
 dsh --profile web
 ```
@@ -165,11 +180,11 @@ keys into the profile config. When both exist the key itself wins, and **either 
 rescan stops touching that supplier's secret fields. "Test connection" also resolves a reference typed into the editor
 but not yet saved, so you do not have to save first.
 
-**The DeepSeek desktop login counts tokens; the balance still needs an API key.** Calls made through the desktop login
-arrive as the `deepseek-account` route and the plugin merges them into the same DeepSeek row, so today and the last N days
-of tokens are visible without any key. The balance can only be queried with an API key: if that is all you want, fill in
-the key of the same account in the existing DeepSeek supplier, or configure the harness's DeepSeek API key route and
-rescan.
+**The DeepSeek sign-in already shows the balance.** Calls made through the desktop login arrive as the
+`deepseek-account` route and merge into the same DeepSeek row; the harness account service reads the same account
+wallet (recharge + bonus — the money `/user/balance` reports for an API key), so **no API key is needed** to see the
+balance, and signing in or out refreshes it. The account's periodic plan quota (5h/week/month) has no client API;
+open the Platform usage page for that.
 
 ## Sidebar and panel
 
@@ -256,7 +271,7 @@ configuration; changing a supplier's query configuration clears that supplier's 
 
 | Supplier | What is queried | Credential | Setup |
 | --- | --- | --- | --- |
-| DeepSeek | Account balance, multi-currency | API key | auto-detected or manual |
+| DeepSeek | Account balance, multi-currency | API key or DeepSeek sign-in | auto-detected or manual |
 | OpenRouter | Current key's period quota and today's spend | API key | auto-detected or manual |
 | OpenRouter account | Account credits | Management key | manual |
 | OpenAI organization | Last complete UTC day's usage and cost | Organization admin key | manual |
@@ -351,8 +366,8 @@ npm pack
 Real-host verification uses a separate data directory and profile and does not touch your daily configuration:
 
 ```powershell
-npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.7.0.tgz' --output '.scratch/desktop-v2-check'
-node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.7.0.tgz' --output '.scratch/web-v2-check'
+npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/desktop-v2-check'
+node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/web-v2-check'
 npm run test:lifecycle -- --app 'C:/path/DeepSeek Harness.exe' --output '.scratch/lifecycle-v2-check'
 ```
 
@@ -360,7 +375,7 @@ The output directory must not have been used before. Supplier parsing tests use 
 Web checks cover installation, the UI, configuration persistence and rescanning, and do not send chat messages or
 configure real supplier keys.
 
-[Windows desktop notes](docs/windows-desktop-adaptation.md) · [Single-panel refactor](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [v2.6.0 release record](docs/v2.6.0-release-execution.md) · [v2.7.0 release record](docs/v2.7.0-release-execution.md)
+[Windows desktop notes](docs/windows-desktop-adaptation.md) · [Single-panel refactor](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [v2.7.0 release record](docs/v2.7.0-release-execution.md) · [v2.8.0 release record](docs/v2.8.0-release-execution.md)
 
 ## Credits
 

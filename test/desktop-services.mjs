@@ -18,7 +18,7 @@ test("desktop login route never borrows API key discovery from its API hostname"
   const account = result.find(row => row.route === "deepseek-account");
   assert.equal(account.supplier, null);
   assert.equal(account.keyPresent, false);
-  assert.match(account.reason, /同一账户的 API Key/);
+  assert.match(account.reason, /账号未登录/);
 });
 
 test("rescan keeps settings access valid across asynchronous credential resolution", async (t) => {

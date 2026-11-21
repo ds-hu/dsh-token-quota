@@ -22,6 +22,11 @@ _Avoid_: 密钥类型下拉框
 并存时本体优先。引用于用户是手动凭据：与 `apiKey` 一样算「手动接管」，自动探测只在两者都为空时写入引用。
 _Avoid_: 密钥副本、明文密钥
 
+**账号登录（Account Sign-in）**：
+DSH 账户授权提供的 DeepSeek 凭据，与普通 API Key 并列、不可互相替代：没有 API Key 时用它查询同一账户的钱包余额（充值 + 赠送），
+不写 `apiKeyEnv`、不参与「各 API Key 自动识别」。它只覆盖钱包余额，账号套餐的周期额度不属于可查询范围。
+_Avoid_: 免费额度、第二个 API Key
+
 **各 API Key 自动识别（Auto-Identify Every API Key）**：
 将宿主已配置的普通聊天密钥按路由、官方地址与地域归属到相应供应商的过程。它不覆盖手动凭据，不将普通密钥套用到 Admin 或 Management 查询。
 _Avoid_: 猜测密钥前缀

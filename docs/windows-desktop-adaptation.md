@@ -28,7 +28,7 @@
 5. 设置页清理过时的 `settings.yaml` 说明及内部设计文案。
 6. 为 `deepseek-account` 路由保留独立诊断，禁止仅凭 API 主机名误识别为普通 API Key 路由。
 
-不新增第二个 DeepSeek 余额供应商。账户与 API Key 属于同一账户时，在现有 DeepSeek 页面填写 API Key 即可。仅有桌面登录态时，插件会说明凭据要求，不将未知余额视为零。直接读取登录账户的平台钱包未纳入本次实现。
+不新增第二个 DeepSeek 余额供应商。账户与 API Key 属于同一账户时，在现有 DeepSeek 页面填写 API Key 即可。仅有桌面登录态时，插件会说明凭据要求，不将未知余额视为零。直接读取登录账户的平台钱包未纳入本次实现（后续：`Unreleased` 已通过 `ctx.deepseekAccount.getBalance()` 只读钱包接入，见 [CHANGELOG](../CHANGELOG.md)）。
 
 ## 侧栏与设置迭代
 

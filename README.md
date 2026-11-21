@@ -12,11 +12,22 @@ DeepSeek Harness 用量监控插件：查看当前会话对应供应商的周期
 
 ![用量监控概览：可查额度的供应商与一条「仅计量」行](docs/images/overview.png)
 
-当前版本：**v2.7.0**。要求 **DSH ≥ 0.1.7-rc.2**；真实桌面及 Web 验收环境为 **DSH 0.2.0-rc.2**。
+当前版本：**v2.8.0**。要求 **DSH ≥ 0.1.7-rc.2**；真实桌面及 Web 验收环境为 **DSH 0.2.0-rc.2**。
 
 Plugins 面板中显示为 **用量监控**（英文 **Usage monitor**）：图标是根目录 `icon.svg`，标题与一句话说明来自 `locale/zh.json` 与 `locale/en.json` 的 `meta`。
 
 [npm](https://www.npmjs.com/package/@ds-hu/dsh-token-quota) · [问题反馈](https://github.com/ds-hu/dsh-token-quota/issues)
+
+## v2.8.0 更新
+
+- **DeepSeek 登录也能查余额**：没有 API Key 时，余额改由 DSH 的 DeepSeek 账号服务查询同一账户钱包（充值 + 赠送），
+  供应商无需密钥即可自动启用；登录、登出与换号后立即刷新。账号服务不可用时保持原来的「未配置密钥」行为；
+  账号套餐的周期额度仍无客户端接口。
+- **侧栏不再重复「余额」**：条目名已经带「余额 · CNY」时不再追加一次同类标签，紧凑行与文字回落都只读一次。
+- **凭据区按真实来源标注**：账号提供余额时凭据 pill 读「账号登录」；账号登出后行状态是「账号未登录」，
+  不再读成「尚未查询」，旧余额与旧的数据时间一起清掉。
+- **失效的凭据引用不再被静默**：引用解析不了时照旧报告（账号余额不掩盖它）；已有落库的字面密钥时，
+  引用是惰性的，不再误报「未解析」。
 
 ## v2.7.0 更新
 
@@ -55,7 +66,7 @@ Plugins 面板中显示为 **用量监控**（英文 **Usage monitor**）：图�
 
 ## 安装
 
-插件从 npm 安装：**`@ds-hu/dsh-token-quota`**。离线部署时可以在源码目录 `npm pack` 打出 `ds-hu-dsh-token-quota-2.7.0.tgz`，用压缩包安装。插件包不包含 DeepSeek Harness；首次安装可能需要联网下载依赖。
+插件从 npm 安装：**`@ds-hu/dsh-token-quota`**。离线部署时可以在源码目录 `npm pack` 打出 `ds-hu-dsh-token-quota-2.8.0.tgz`，用压缩包安装。插件包不包含 DeepSeek Harness；首次安装可能需要联网下载依赖。
 
 ### Windows 桌面端
 
@@ -70,7 +81,7 @@ $desktopCli = 'D:\AI\DeepSeek- Harness\resources\runtime\cli\bin\dsh.cmd'
 离线安装时把包名换成压缩包路径：
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.7.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
 & $desktopCli plugin --profile desktop add "file:$archivePath"
 ```
 
@@ -92,14 +103,14 @@ dsh --profile web
 Linux / macOS：
 
 ```bash
-dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.7.0.tgz"
+dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.8.0.tgz"
 dsh --profile web
 ```
 
 Windows PowerShell：
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.7.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
 dsh plugin --profile web add "file:$archivePath"
 dsh --profile web
 ```
@@ -142,7 +153,7 @@ dsh plugin --profile web add "link:$pluginDirectory"
 且**任一已填即视为手动接管**（扫描不再改动该供应商的密钥字段）。「测试连接」对编辑器里刚填、还没保存的引用
 也会先解析一次，不必先保存再测。
 
-**DeepSeek 桌面登录的 Token 会计入，额度查询仍需要 API Key。** 登录态产生的调用以 `deepseek-account` 路由上报，插件把它并进同一行 DeepSeek，因此今日与近 N 天的 Token 不配 Key 也能看到；余额只能按 API Key 查——只想看额度时，请在现有 DeepSeek 供应商配置中填写同一账户的 API Key，或配置 Harness 的 DeepSeek API Key 路由后重新扫描。
+**DeepSeek 账号登录就能看余额。** 登录态产生的调用以 `deepseek-account` 路由上报，插件把它并进同一行 DeepSeek；余额由 DSH 的账号服务按同一账户钱包查询（充值 + 赠送，与 API Key 的 `/user/balance` 是同一笔钱），因此**不配 API Key 也能看到余额**，登录/登出会即时刷新。账号套餐的周期额度（5 小时／周／月）没有客户端接口，要看只能打开 Platform 的用量页。
 
 ## 侧栏与面板
 
@@ -183,7 +194,7 @@ dsh plugin --profile web add "link:$pluginDirectory"
 
 | 供应商 | 查询内容 | 凭据 | 配置方式 |
 | --- | --- | --- | --- |
-| DeepSeek | 账户余额，保留多币种 | 普通 API Key | 自动识别或手动 |
+| DeepSeek | 账户余额，保留多币种 | 普通 API Key 或 DeepSeek 账号登录 | 自动识别或手动 |
 | OpenRouter | 当前 Key 周期额度及今日费用 | 普通 API Key | 自动识别或手动 |
 | OpenRouter 账户 | 账户 credits | Management Key | 手动 |
 | OpenAI 组织 | 最近完整 UTC 日的用量与费用 | 组织 Admin Key | 手动 |
@@ -249,14 +260,14 @@ npm pack
 真实宿主验收使用独立数据目录与 profile，不修改日常配置：
 
 ```powershell
-npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.7.0.tgz' --output '.scratch/desktop-v2-check'
-node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.7.0.tgz' --output '.scratch/web-v2-check'
+npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/desktop-v2-check'
+node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/web-v2-check'
 npm run test:lifecycle -- --app 'C:/path/DeepSeek Harness.exe' --output '.scratch/lifecycle-v2-check'
 ```
 
 输出目录需为未使用过的目录。供应商解析测试使用模拟响应；真实 Desktop 与 Web 验收检查安装、界面、配置持久化和重新扫描，不发送聊天消息或配置真实供应商密钥。
 
-[桌面兼容性说明](docs/windows-desktop-adaptation.md) · [单一面板重构记录](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [侧栏与设置实施记录](docs/sidebar-settings-iteration-plan.md) · [v2.6.0 发布记录](docs/v2.6.0-release-execution.md) · [v2.7.0 发布记录](docs/v2.7.0-release-execution.md)
+[桌面兼容性说明](docs/windows-desktop-adaptation.md) · [单一面板重构记录](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [侧栏与设置实施记录](docs/sidebar-settings-iteration-plan.md) · [v2.7.0 发布记录](docs/v2.7.0-release-execution.md) · [v2.8.0 发布记录](docs/v2.8.0-release-execution.md)
 
 ## 来源与致谢
 
