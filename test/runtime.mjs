@@ -207,6 +207,11 @@ test("today's usage carries the five-part breakdown and a seven-day history", as
   assert.equal(deepseek.usageDays.at(-1).total, deepseek.todayTokens);
   assert.deepEqual(deepseek.usageDays.slice(0, -1).map((row) => row.total), [0, 0, 0, 0, 0, 0],
     "没有记录的日子保留 0 行（不伪造数据）");
+  assert.equal(deepseek.todayHours.length, 24, "今日小时桶固定 24 格，含尚未发生的 0 桶");
+  assert.equal(deepseek.todayHours.reduce((sum, value) => sum + value, 0), deepseek.todayTokens,
+    "今日小时桶之和必须等于今日总量");
+  assert.equal(Object.hasOwn(deepseek, "usageRetentionDays"), false,
+    "完整保留期历史不随卡片轮询下发");
   assert.equal(state.suppliers.find((s) => s.id === "openrouter").seasonSplit, null, "非 DeepSeek 供应商不挂拆分");
   assert.equal(state.suppliers.find((s) => s.id === "openrouter").usageDays.length, 7,
     "但每个供应商都有自己的分量历史");
@@ -219,6 +224,24 @@ test("today's usage carries the five-part breakdown and a seven-day history", as
   assert.equal(shrunk.poll.usageHistoryDays, 2);
   assert.equal(shrunk.suppliers.find((s) => s.id === "deepseek").usageDays.length, 2);
   assert.equal(shrunk.suppliers.find((s) => s.id === "deepseek").usageDays.at(-1).total, deepseek.todayTokens);
+
+  // 保留期放宽到 30 天：主状态仍只带 7 天窗口（卡片口径不变），完整日历史只在展开面板请求时出现。
+  await harness.ctx.settings.update("dsh-token-quota", { retentionDays: 30 });
+  const widened = await harness.call("/api/dsh-token-quota/state");
+  const widenedDeep = widened.suppliers.find((s) => s.id === "deepseek");
+  assert.equal(widened.poll.usageHistoryDays, 7, "卡片窗口仍按 7 天上限展示");
+  assert.equal(widenedDeep.usageDays.length, 7);
+  assert.equal(widenedDeep.todayHours.length, 24);
+  assert.equal(widenedDeep.todayHours.reduce((sum, value) => sum + value, 0), widenedDeep.todayTokens);
+  assert.equal(Object.hasOwn(widenedDeep, "usageRetentionDays"), false);
+  const widenedQuota = await harness.call("/api/dsh-token-quota/state?quota=1");
+  const fullDeep = widenedQuota.suppliers.find((s) => s.id === "deepseek");
+  assert.equal(fullDeep.usageRetentionDays.length, 30, "展开面板可取 retentionDays 内的全部日历史");
+  assert.equal(fullDeep.usageRetentionDays.at(-1).day, dayLabelOf(new Date()));
+  assert.equal(fullDeep.usageRetentionDays.at(-1).total, fullDeep.todayTokens);
+  assert.equal(fullDeep.usageDays.length, 7, "完整历史不撑大主状态的 usageDays");
+  assert.equal(widenedQuota.suppliers.find((s) => s.id === "openrouter").usageRetentionDays.length, 30,
+    "当天没有用量也保留完整的 30 行时间轴");
 });
 
 test("quota history reaches /state only on demand, clipped to the usage window", async (t) => {
@@ -233,7 +256,7 @@ test("quota history reaches /state only on demand, clipped to the usage window",
   writeFileSync(join(dir, "quota.json"), JSON.stringify({
     version: 1,
     suppliers: {
-      deepseek: { "window.5h": [[now - 20 * day, 5], [now - 2 * day, 60], [now - 3600_000, 62]] },
+      deepseek: { "window.5h": [[now - 20 * day, 5], [now - 10 * day, 50], [now - 9 * day, 55], [now - 2 * day, 60], [now - 3600_000, 62]] },
       opencode: { "window.weekly": [[now - day, 10], [now - 60_000, 40]] },
     },
   }));
@@ -256,8 +279,8 @@ test("quota history reaches /state only on demand, clipped to the usage window",
   const withQuota = await harness.call("/api/dsh-token-quota/state?quota=1");
   const deepseek = withQuota.suppliers.find((s) => s.id === "deepseek");
   const series = deepseek.quotaHistory["window.5h"];
-  assert.deepEqual(series, [[now - 2 * day, 60], [now - 3600_000, 62]],
-    "窗口外的点被裁掉，窗口内保持升序 [时刻, 已用百分比]");
+  assert.deepEqual(series, [[now - 9 * day, 55], [now - 2 * day, 60], [now - 3600_000, 62]],
+    "窗口外的点被裁掉，只留一个切点锚点；窗口内保持升序 [时刻, 已用百分比]");
   const opencode = withQuota.suppliers.find((s) => s.id === "opencode");
   assert.deepEqual(opencode.quotaHistory["window.weekly"], [[now - day, 10], [now - 60_000, 40]]);
   // 没有采样点的供应商不挂空对象：客户端据此判断「没有折线可画」
@@ -270,6 +293,14 @@ test("quota history reaches /state only on demand, clipped to the usage window",
   assert.deepEqual(shrunk.suppliers.find((s) => s.id === "deepseek").quotaHistory["window.5h"],
     [[now - 2 * day, 60], [now - 3600_000, 62]],
     "窗口左缘多留一个切点之前的锚点，折线才能从边缘进入；更早的点仍然裁掉");
+
+  // 保留期放宽到 30 天：额度折线也按更长的展示窗口裁剪，用上磁盘里仍保留的 14 天内样本
+  await harness.ctx.settings.update("dsh-token-quota", { retentionDays: 30 });
+  const widened = await harness.call("/api/dsh-token-quota/state?quota=1");
+  assert.equal(widened.poll.quotaHistoryDays, 30);
+  assert.deepEqual(widened.suppliers.find((s) => s.id === "deepseek").quotaHistory["window.5h"],
+    [[now - 10 * day, 50], [now - 9 * day, 55], [now - 2 * day, 60], [now - 3600_000, 62]],
+    "长保留期把 7 天窗口之外的样本也带回来；磁盘已按 14 天修剪的更早点仍不出现");
 });
 
 test("a successful query appends a quota sample, and an unchanged value does not", async (t) => {

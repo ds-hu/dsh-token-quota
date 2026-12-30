@@ -27,16 +27,21 @@ const usageDaysFixture = (todayTotal = 3_155_000) => dayLabels(7).map((day, inde
     total,
   };
 });
-/** 额度历史：5h 用满后重置（折线断开），周用量缓升。时刻对齐到对应自然日。 */
+/** 今日 24 个小时桶：用固定权重铺满整天，合计严格等于 todayTotal。 */
+const todayHoursFixture = (todayTotal = 3_155_000) => {
+  const weights = [1, 2, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 8, 7, 6, 5, 6, 7, 8, 7, 6, 5, 4, 3];
+  const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+  const hours = weights.map((weight) => Math.round(todayTotal * weight / totalWeight));
+  hours[hours.length - 1] += todayTotal - hours.reduce((sum, value) => sum + value, 0);
+  return hours;
+};
+/** 额度历史：5h 用满后重置（折线断开），周用量缓升；采样都落在当前时刻之前。 */
 const quotaHistoryFixture = () => {
-  const days = dayLabels(7);
-  const at = (index, hour = 9) => {
-    const [y, m, d] = days[index].split("-").map(Number);
-    return new Date(y, m - 1, d, hour).getTime();
-  };
+  const now = Date.now();
+  const hour = 3600_000, day = 24 * hour;
   return {
-    "window.5h": [[at(4), 30], [at(5), 90], [at(5, 13), 8], [at(6), 63]],
-    "window.weekly": [[at(0), 0], [at(6), 40]],
+    "window.5h": [[now - 3 * day, 30], [now - 2 * day, 90], [now - 2 * day + 4 * hour, 8], [now - hour, 63]],
+    "window.weekly": [[now - 6 * day, 0], [now - hour, 40]],
   };
 };
 const displayFixture = () => ({
@@ -48,6 +53,7 @@ const displayFixture = () => ({
       warnPct: 80, critPct: 95, lastSuccessAt: Date.now(),
       todayUsage: { inputTokens: 100_000, outputTokens: 15_000, cacheReadTokens: 3_000_000, cacheWriteTokens: 40_000, unsplitTokens: 0 },
       usageDays: usageDaysFixture(3_155_000),
+      todayHours: todayHoursFixture(3_155_000),
       quotaHistory: quotaHistoryFixture(),
       entries: [
         { kind: "win", key: "window.5h", short: "5h", name: "5 小时", pct: 63, limit: "100%", used: "63%", resetAt: Date.now() + 7_980_000 },
@@ -61,6 +67,22 @@ const displayFixture = () => ({
   ],
 });
 const useDisplayFixture = (page) => page.route(/\/api\/dsh-token-quota\/state(?:\?.*)?$/, (route) => route.fulfill({ json: displayFixture() }));
+/** 30 天保留期：主状态仍是 7 天窗口，完整日历史随展开面板的 ?quota=1 回来。 */
+const retentionFixture = () => {
+  const fixture = displayFixture();
+  const opencode = fixture.suppliers.find((s) => s.id === "opencode");
+  const earlierDays = dayLabels(30).slice(0, 23).map((day, index) => {
+    const total = (index + 1) * 100_000;
+    const inputTokens = Math.round(total * 0.2);
+    const outputTokens = Math.round(total * 0.05);
+    const cacheWriteTokens = Math.round(total * 0.05);
+    return { day, total, inputTokens, outputTokens, cacheWriteTokens,
+      cacheReadTokens: total - inputTokens - outputTokens - cacheWriteTokens, unsplitTokens: 0 };
+  });
+  opencode.usageRetentionDays = [...earlierDays, ...opencode.usageDays];
+  fixture.poll = { intervalSeconds: 60, retentionDays: 30, usageHistoryDays: 7, quotaHistoryDays: 7 };
+  return fixture;
+};
 
 test("the billing tier stays on the card; the split and warning live in the panel", async ({ page }) => {
   const fixture = displayFixture();
@@ -294,6 +316,15 @@ test("expanding a supplier shows token bars and remaining-quota lines in one cha
   const plot = row.locator('[data-qm-chart="opencode"]');
   await expect(plot).toBeVisible();
 
+  // 默认 Today：横轴是 24 个小时位，柱只画有量的小时；24 根都有量时只标峰值那根
+  await expect(row.locator(".qm-chart-cap")).toContainText(/今日 · 逐小时/);
+  await expect(row.locator(".qm-chart-tick")).toHaveText(["04:00", "08:00", "12:00", "16:00", "20:00"]);
+  await expect(plot.locator("rect.qm-chart-bar")).toHaveCount(24);
+  await expect(row.locator(".qm-chart-value")).toHaveCount(1);
+
+  // 切到近 7 天：摘要与图表一起换到日粒度；柱 = 每日 token，只有两天有量
+  await row.locator(".qm-range select").selectOption("7d");
+  await expect(row.locator(".qm-chart-cap")).toContainText(/近 7 天 · 按天/);
   // 柱 = 每日 token：只有两天有量，就只画两根柱（空日不画假柱子）
   await expect(plot.locator("rect.qm-chart-bar")).toHaveCount(2);
   // 5h 在窗口中途用满后重置 → 折线断开成两段；周用量一段，共三条
@@ -305,7 +336,7 @@ test("expanding a supplier shows token bars and remaining-quota lines in one cha
   await expect(row.locator(".qm-split-bar")).toHaveCount(1);
 
   // 图顶给窗口合计，不再单开一行；每根有量的柱标出当日 Token
-  await expect(row.locator(".qm-chart-cap")).toHaveText("近 7 天 4.22M token");
+  await expect(row.locator(".qm-chart-cap")).toContainText("4.22M token");
   await expect(row.locator(".qm-chart-foot")).toHaveCount(0);
   await expect(row.locator(".qm-chart-value")).toHaveText(["1.07M", "3.15M"]);
   const labelCenters = await plot.evaluate((node) => {
@@ -378,6 +409,71 @@ test("expanding a supplier shows token bars and remaining-quota lines in one cha
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(opener).toBeFocused();
+});
+
+test("retention ranges keep the summary and chart aligned at wide and narrow widths", async ({ page }) => {
+  const statsDirectory = resolve(".scratch/sidebar-stats");
+  await page.route(/\/api\/dsh-token-quota\/state(?:\?.*)?$/, (route) => route.fulfill({ json: retentionFixture() }));
+  await page.goto("/");
+  await page.locator("[data-qm-entry]").click();
+  const dialog = page.getByRole("dialog", { name: "用量监控", exact: true });
+  const row = dialog.locator('.qm-row[data-supplier="opencode"]');
+  await row.locator("[data-qm-row]").click();
+  const range = row.locator(".qm-range select");
+  await expect(range.locator("option")).toHaveText(["今日", "近 7 天", "保留期内全部（30 天）"]);
+  await expect(row.locator(".qm-usage-card")).toHaveCount(2);
+
+  // 宽面板：左摘要 / 右图表并排；比例大了，图例类别间留出真实空隙而不是靠细线硬隔
+  const wide = await row.locator(".qm-usage-cards").evaluate((node) => {
+    const [first, second] = [...node.children].map((el) => {
+      const box = el.getBoundingClientRect();
+      return { left: box.left, right: box.right, top: box.top };
+    });
+    return { first, second };
+  });
+  expect(wide.second.left).toBeGreaterThan(wide.first.right - 1);
+  expect(Math.abs(wide.first.top - wide.second.top)).toBeLessThanOrEqual(1);
+  const ratioSize = await row.locator(".qm-ratio").evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  expect(ratioSize).toBeGreaterThanOrEqual(18);
+  const legend = row.locator(".qm-usage-legend");
+  await expect(legend).toHaveCSS("row-gap", "9px");
+  const legendGaps = await legend.evaluate((node) => {
+    const items = [...node.children].map((el) => el.getBoundingClientRect());
+    return items.slice(1).map((item, index) => item.top - items[index].bottom);
+  });
+  expect(Math.min(...legendGaps)).toBeGreaterThanOrEqual(8);
+
+  // 默认 Today：24 个小时位，只有有量的小时才画柱；横轴标 4 小时刻度
+  await expect(range).toHaveValue("today");
+  await expect(row.locator(".qm-chart-cap")).toContainText(/今日 · 逐小时/);
+  await expect(row.locator("rect.qm-chart-bar")).toHaveCount(24);
+  await expect(row.locator(".qm-chart-tick")).toHaveText(["04:00", "08:00", "12:00", "16:00", "20:00"]);
+  await mkdir(statsDirectory, { recursive: true });
+  await page.screenshot({ path: resolve(statsDirectory, "usage-split-today.png"), fullPage: true });
+
+  // 切到近 7 天：日粒度、7 个日期刻度；只有两天有量，就只画两根柱
+  await range.selectOption("7d");
+  await expect(row.locator(".qm-chart-cap")).toContainText(/近 7 天 · 按天/);
+  await expect(row.locator(".qm-chart-tick")).toHaveCount(7);
+  await expect(row.locator("rect.qm-chart-bar")).toHaveCount(2);
+
+  // 切到保留期内全部：30 天共 25 根有量日柱、5 个代表日期，只标峰值
+  await range.selectOption("all");
+  await expect(row.locator(".qm-chart-cap")).toContainText(/保留期内全部 · 按天/);
+  await expect(row.locator(".qm-chart-tick")).toHaveCount(5);
+  await expect(row.locator("rect.qm-chart-bar")).toHaveCount(25);
+  await expect(row.locator(".qm-chart-value")).toHaveCount(1);
+  await page.screenshot({ path: resolve(statsDirectory, "usage-split-all.png"), fullPage: true });
+
+  // 窄面板：两张卡自动堆叠，弹窗不出现横向滚动
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => row.locator(".qm-usage-cards").evaluate((node) => {
+    const [first, second] = [...node.children].map((el) => el.getBoundingClientRect());
+    return !!first && !!second && second.top >= first.bottom - 1 && second.left <= first.left + 1;
+  })).toBe(true);
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(statsDirectory, "usage-split-all-narrow.png"), fullPage: true });
 });
 
 test("metric table headers sit on the same edge as their cells", async ({ page }) => {
@@ -548,6 +644,7 @@ for (const light of [false, true]) {
     const quotaRow = dialog.locator('.qm-row[data-supplier="opencode"]');
     await quotaRow.locator("[data-qm-row]").click();
     await expect(quotaRow.locator(".qm-metric-table")).toBeVisible();
+    await quotaRow.locator(".qm-range select").selectOption("7d");
     // 390px 仍在可读范围：柱值保留（9px），不因容器查询被误藏
     await expect(quotaRow.locator(".qm-chart-value")).toHaveCount(2);
     const box = await dialog.boundingBox();

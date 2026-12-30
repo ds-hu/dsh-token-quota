@@ -12,11 +12,20 @@ DeepSeek Harness 用量监控插件：查看当前会话对应供应商的周期
 
 ![用量监控概览：可查额度的供应商与一条「仅计量」行](docs/images/overview.png)
 
-当前版本：**v2.8.0**。要求 **DSH ≥ 0.1.7-rc.2**；真实桌面及 Web 验收环境为 **DSH 0.2.0-rc.2**。
+当前版本：**v2.9.0**。要求 **DSH ≥ 0.1.7-rc.2**；真实桌面及 Web 验收环境为 **DSH 0.2.0-rc.2**。
 
 Plugins 面板中显示为 **用量监控**（英文 **Usage monitor**）：图标是根目录 `icon.svg`，标题与一句话说明来自 `locale/zh.json` 与 `locale/en.json` 的 `meta`。
 
 [npm](https://www.npmjs.com/package/@ds-hu/dsh-token-quota) · [问题反馈](https://github.com/ds-hu/dsh-token-quota/issues)
+
+## v2.9.0 更新
+
+- **趋势图跟着区间走**：展开供应商后，区间选择器在「今日 / 近 7 天」之外，为用量保留期超过 7 天的配置增加「保留期内全部（N 天）」；
+  Today 按 24 个小时位显示整日，其余档位按天，摘要总量、归一比例、五分量条、图例与图表一起切换。
+- **两栏摘要与更清楚的层级**：展开明细改为「摘要卡 + 趋势卡」。归一比例字号放大到 17–19px，五分量图例类别之间留出更大间距；
+  超过 10 根的柱只标峰值，超过 10 天的日图只标 5 个代表日期；窄屏自动堆叠。
+- **长保留期数据补齐**：主轮询新增今日 24 个小时桶，展开时按需取回保留期内的完整日历史；
+  额度折线裁剪窗口跟随用量保留期（磁盘仍最多保留 14 天）。
 
 ## v2.8.0 更新
 
@@ -66,7 +75,7 @@ Plugins 面板中显示为 **用量监控**（英文 **Usage monitor**）：图�
 
 ## 安装
 
-插件从 npm 安装：**`@ds-hu/dsh-token-quota`**。离线部署时可以在源码目录 `npm pack` 打出 `ds-hu-dsh-token-quota-2.8.0.tgz`，用压缩包安装。插件包不包含 DeepSeek Harness；首次安装可能需要联网下载依赖。
+插件从 npm 安装：**`@ds-hu/dsh-token-quota`**。离线部署时可以在源码目录 `npm pack` 打出 `ds-hu-dsh-token-quota-2.9.0.tgz`，用压缩包安装。插件包不包含 DeepSeek Harness；首次安装可能需要联网下载依赖。
 
 ### Windows 桌面端
 
@@ -81,7 +90,7 @@ $desktopCli = 'D:\AI\DeepSeek- Harness\resources\runtime\cli\bin\dsh.cmd'
 离线安装时把包名换成压缩包路径：
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.9.0.tgz').Path
 & $desktopCli plugin --profile desktop add "file:$archivePath"
 ```
 
@@ -103,14 +112,14 @@ dsh --profile web
 Linux / macOS：
 
 ```bash
-dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.8.0.tgz"
+dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.9.0.tgz"
 dsh --profile web
 ```
 
 Windows PowerShell：
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.9.0.tgz').Path
 dsh plugin --profile web add "file:$archivePath"
 dsh --profile web
 ```
@@ -163,7 +172,7 @@ dsh plugin --profile web add "link:$pluginDirectory"
 
 单击侧栏卡片打开「用量监控」面板。面板只有「概览」「供应商」两个页签；卡片进入默认概览，宿主「设置 → 用量监控」进入默认供应商。对话框形态下按 Esc、点遮罩或「关闭」收起，焦点回到侧栏卡片。
 
-概览按已添加供应商列出名称、状态、主指标与今日量（「仅计量」行也在其中，状态写作「仅计量」），一次只展开一行；列表上方的今日总量就是这些行今日量之和，可以逐行相加核对。展开后给出按额度、余额、报告分组的指标表格，今日五分量分布（只用一条五分量条）与**归一比例**（「缓存命中 : 缓存未命中 : 输出」，未命中固定为 1，例如 `30.0 : 1.00 : 0.150`，三段各保留 3 位有效数字），DeepSeek 的计费时段拆分，以及一张**把柱状图与折线图合成的时间图**：柱是每日 Token 消耗，每根有量的柱标出当日用量（窗口过长时只标峰值），图顶给出窗口合计；折线是各窗口的剩余额度，共用同一条时间轴；折线在额度回落处断开（说明换了新窗口），图例给出各窗口当前剩余百分比。首次展开时按需取一次额度历史，同一次面板会话内复用。默认收起的刷新历史表格最多展示最近 50 条。
+概览按已添加供应商列出名称、状态、主指标与今日量（「仅计量」行也在其中，状态写作「仅计量」），一次只展开一行；列表上方的今日总量就是这些行今日量之和，可以逐行相加核对。展开后给出按额度、余额、报告分组的指标表格、一个随区间联动的摘要卡和趋势卡，以及 DeepSeek 的计费时段拆分。区间选择器默认「今日」，可切「近 N 天」；用量保留期超过 7 天时还会多一个「保留期内全部」档位（保留期本身不超过 7 天时它与「近 N 天」是同一段数据，不重复出选项）。所选区间同时驱动 token 总量、**归一比例**（「缓存命中 : 缓存未命中 : 输出」，未命中固定为 1，例如 `30.0 : 1.00 : 0.150`，三段各保留 3 位有效数字）、五分量分布条、图例与右侧**柱线合成趋势图**：今日按小时显示 24 个小时位，其余档位按天；图顶给出所选区间的合计与粒度，有量的柱才标用量（超过 10 根时只标峰值，超过 10 天的日图横轴只标 5 个代表日期）。折线仍是各窗口的剩余额度，与柱共用时间轴，在额度回落处断开（说明换了新窗口）；当前时间轴内没有采样的指标不画线，但图例仍给出最后一次采样的剩余。首次展开时按需取一次额度历史与保留期内的完整日历史，同一面板会话内复用；保留期或默认窗口变化会重新取。默认收起的刷新历史表格最多展示最近 50 条。
 
 「供应商」页签列出已添加目录、启用开关、配置入口与重新扫描；底部折叠「全局设置」（查询间隔、用量保留期、节假日覆盖表；缺次年时在摘要外点名告警）与侧栏显示偏好。可添加供应商默认收起。
 
@@ -229,7 +238,7 @@ dsh plugin --profile web add "link:$pluginDirectory"
 
 本地 Token 用量按「供应商 × 小时 × 分量」保存至 `$DSH_HOME/dsh-token-quota/usage.json`，按保留期修剪。文件为 `version: 2`，小时桶记录互不相交的五项：未缓存输入、输出、缓存命中、缓存写入与未细分（四项分量之和即总量）。版本 1 文件里的总数在读取时归入「未细分」，不猜分布、不丢总量，下一次保存写成版本 2；旧版插件读到版本 2 会判为不支持并保留原文件。刷新历史仅保存在内存中，重启后清空。
 
-额度历史保存在同目录的 `quota.json`（`version: 1`）：按「供应商 × 指标」记录**已用百分比的变化点**（`[时刻, 已用百分比]`），不变的值不重复记录。磁盘保留 **14 天**、每指标最多 600 个点，超出丢弃最旧的；与用量文件共用一次防抖落盘与同一把短写锁，跨进程按时刻并集合并（重复合并不会翻倍）。额度历史是按需传输的：只有概览首次展开供应商时请求 `/state?quota=1` 才裁剪到当前展示窗口并降采样到 ≤120 点，同一面板会话内复用，常驻卡片轮询不携带它。文件损坏或版本不符时按「无历史」处理并保留原文件，不影响卡片与今日用量。
+额度历史保存在同目录的 `quota.json`（`version: 1`）：按「供应商 × 指标」记录**已用百分比的变化点**（`[时刻, 已用百分比]`），不变的值不重复记录。磁盘保留 **14 天**、每指标最多 600 个点，超出丢弃最旧的；与用量文件共用一次防抖落盘与同一把短写锁，跨进程按时刻并集合并（重复合并不会翻倍）。额度历史是按需传输的：只在展开供应商时请求 `/state?quota=1`，按用量保留期裁剪（磁盘本身最多保留 14 天）并降采样到 ≤120 点，同一面板会话内复用；保留期或默认窗口变化时会重新取。该请求同时补发保留期内的完整日历史；不带 `quota=1` 的常驻轮询只带最多 7 天的 `usageDays` 与今日 24 个小时桶。文件损坏或版本不符时按「无历史」处理并保留原文件，不影响卡片与今日用量。
 
 从旧版升级时，插件会在当前行尚无用户配置的条件下读取旧 `settings.yaml` 或 `settings.yaml.imported` 中的 `dsh-token-quota`／`quota-monitor` 配置，迁移后保留来源文件。旧用量目录 `quota-monitor` 仅在新目录不存在时迁移。
 
@@ -240,7 +249,7 @@ dsh plugin --profile web add "link:$pluginDirectory"
 - 仅观测经过 Harness 的调用；本机 Codex CLI 登录状态和独立 CLI 用量不在范围内。
 - 「仅计量」行只有 Token：没有额度、余额与百分比可看，也不能手工添加或停用。
 - 供应商未返回重置时间时，不推算或补造时间；无限额度和未知余额保留未知。
-- 趋势图只覆盖本地记录：额度折线依赖插件运行期间采样，装插件之前的历史无从补录；额度历史磁盘保留 14 天，展示窗口跟随用量保留期（默认 7 天），期间没有查询就没有点。
+- 趋势图只覆盖本地记录：额度折线依赖插件运行期间采样，装插件之前的历史无从补录；额度历史磁盘保留 14 天，即使 token 保留期更长，折线最多也只覆盖这 14 天里实际采样到的点，期间没有查询就没有点。
 - 本地用量统计与供应商账单可能因周期、时区和统计范围不同而不同。
 - 真实供应商余额、付费调用及 Admin／Management Key 账户需要使用实际凭据另行验证。
 - 当前 HTTP 接口面向本机同源访问；反向代理的公开来源配置需另行处理。
@@ -260,14 +269,14 @@ npm pack
 真实宿主验收使用独立数据目录与 profile，不修改日常配置：
 
 ```powershell
-npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/desktop-v2-check'
-node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/web-v2-check'
+npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.9.0.tgz' --output '.scratch/desktop-v2-check'
+node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.9.0.tgz' --output '.scratch/web-v2-check'
 npm run test:lifecycle -- --app 'C:/path/DeepSeek Harness.exe' --output '.scratch/lifecycle-v2-check'
 ```
 
 输出目录需为未使用过的目录。供应商解析测试使用模拟响应；真实 Desktop 与 Web 验收检查安装、界面、配置持久化和重新扫描，不发送聊天消息或配置真实供应商密钥。
 
-[桌面兼容性说明](docs/windows-desktop-adaptation.md) · [单一面板重构记录](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [侧栏与设置实施记录](docs/sidebar-settings-iteration-plan.md) · [v2.7.0 发布记录](docs/v2.7.0-release-execution.md) · [v2.8.0 发布记录](docs/v2.8.0-release-execution.md)
+[桌面兼容性说明](docs/windows-desktop-adaptation.md) · [单一面板重构记录](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [侧栏与设置实施记录](docs/sidebar-settings-iteration-plan.md) · [v2.7.0 发布记录](docs/v2.7.0-release-execution.md) · [v2.8.0 发布记录](docs/v2.8.0-release-execution.md) · [v2.9.0 发布记录](docs/v2.9.0-release-execution.md)
 
 ## 来源与致谢
 

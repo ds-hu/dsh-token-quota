@@ -716,6 +716,7 @@ test("expanding a supplier shows today's ratio, the five-part split and one comb
       todayTokens: 3_155_000,
       todayUsage: { inputTokens: 100_000, outputTokens: 15_000, cacheReadTokens: 3_000_000, cacheWriteTokens: 40_000, unsplitTokens: 0 },
       usageDays,
+      todayHours: Array.from({ length: 24 }, (_, hour) => hour === 9 ? 3_155_000 : 0),
       quotaHistory,
     }),
   ]);
@@ -730,7 +731,7 @@ test("expanding a supplier shows today's ratio, the five-part split and one comb
     await expand(tree, "opencode");
     await flush();
     assert.equal(quotaGets, 1, "首次展开只取一次额度历史");
-    const row = rowOf(tree, "opencode");
+    let row = rowOf(tree, "opencode");
     // 今日比例与五分量图例：比例看三段，分布条只画一条五分量
     assert.match(textOf(row.findByProps({ className: "qm-today-line" })), /30\.0 : 1\.00 : 0\.150/);
     assert.equal(withClass(row, "qm-split-bar").length, 1, "整行只有一条分布条");
@@ -739,14 +740,27 @@ test("expanding a supplier shows today's ratio, the five-part split and one comb
     assert.match(legend, /缓存未命中 100K/);
     assert.match(legend, /输出 15\.0K/);
     assert.match(legend, /缓存写入 40\.0K/);
-    // 一张图：柱 = 每日 token，线 = 剩余额度；日期刻度连续
-    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /近 7 天 4\.22M token/);
+    // 默认区间 Today：图表切成 24 个小时位；只有 09 点有量，就只画那一根柱
+    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /今日 · 逐小时/);
+    const todayPlot = row.findByProps({ "data-qm-chart": "opencode" });
+    assert.equal(todayPlot.findAll((node) => node.type === "rect"
+      && String(node.props.className).split(" ").includes("qm-chart-bar")).length, 1, "小时图只画有量的小时");
+    assert.deepEqual(row.findAllByProps({ className: "qm-chart-tick" }).map(textOf), ["04:00", "08:00", "12:00", "16:00", "20:00"]);
+    const rangeSelect = row.findByProps({ className: "qm-today-line" }).findByType("select");
+    assert.deepEqual(rangeSelect.findAllByType("option").map(textOf), ["今日", "近 7 天"],
+      "保留期只有 7 天时不为「全部」重复造一个同口径档位");
+    // 切到近 7 天：区间、摘要图例和图表都落到同一段 7 天
+    await act(async () => rangeSelect.props.onChange({ target: { value: "7d" } }));
+    row = rowOf(tree, "opencode");
+    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /近 7 天 · 按天/);
+    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /4\.22M token/);
     const ticks = row.findByProps({ className: "qm-chart-ticks" });
     assert.equal(ticks.findAllByProps({ className: "qm-chart-tick" }).length, 7);
     assert.equal(ticks.findAllByProps({ className: "qm-chart-tick" }).map(textOf).join(","),
       "10-21,10-22,10-23,10-24,10-25,10-26,10-27");
     const plot = row.findByProps({ "data-qm-chart": "opencode" });
-    const bars = plot.findAll((node) => node.type === "rect" && node.props.className === "qm-chart-bar");
+    const bars = plot.findAll((node) => node.type === "rect"
+      && String(node.props.className).split(" ").includes("qm-chart-bar"));
     assert.equal(bars.length, 2, "只有两天有消耗，就只画两根柱");
     // 柱值：有量的那天各标一个，文字用同一套量级格式
     assert.deepEqual(row.findAllByProps({ className: "qm-chart-value" }).map(textOf), ["1.07M", "3.15M"]);
@@ -784,10 +798,13 @@ test("expanding a supplier shows today's ratio, the five-part split and one comb
     await open(tree);
     await expand(tree, "opencode");
     await flush();
-    const bareRow = rowOf(tree, "opencode");
+    let bareRow = rowOf(tree, "opencode");
+    const bareRange = bareRow.findByProps({ className: "qm-today-line" }).findByType("select");
+    await act(async () => bareRange.props.onChange({ target: { value: "7d" } }));
+    bareRow = rowOf(tree, "opencode");
     const barePlot = bareRow.findByProps({ "data-qm-chart": "opencode" });
-    assert.equal(barePlot.findAll((node) => node.props.className === "qm-chart-bar").length, 2);
-    assert.equal(barePlot.findAll((node) => node.props.className === "qm-chart-line").length, 0);
+    assert.equal(barePlot.findAll((node) => String(node.props.className).split(" ").includes("qm-chart-bar")).length, 2);
+    assert.equal(barePlot.findAll((node) => String(node.props.className).split(" ").includes("qm-chart-line")).length, 0);
     assert.deepEqual(bareRow.findAllByProps({ className: "qm-chart-value" }).map(textOf), ["1.07M", "3.15M"]);
     assert.equal(bareRow.findAllByProps({ className: "qm-chart-key" }).length, 0);
     await act(async () => tree.unmount()); tree = null;
@@ -799,6 +816,77 @@ test("expanding a supplier shows today's ratio, the five-part split and one comb
     await expand(tree, "opencode");
     await flush();
     assert.equal(tree.root.findAllByProps({ "data-qm-chart": "opencode" }).length, 0);
+  } finally { await act(async () => tree?.unmount()); }
+});
+
+test("retention ranges drive both the summary and hourly/daily chart granularity", async () => {
+  const now = new Date(2026, 11, 30, 12).getTime();
+  const pad = (n) => String(n).padStart(2, "0");
+  const allDays = Array.from({ length: 30 }, (_, index) => {
+    const date = new Date(2026, 11, 30 - (29 - index));
+    return {
+      day: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+      total: 1_000, inputTokens: 1_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, unsplitTokens: 0,
+    };
+  });
+  const todayHours = Array.from({ length: 24 }, (_, hour) => hour === 9 ? 1_000 : 0);
+  const supplier30 = {
+    id: "local:qwen", name: "Qwen", route: "qwen", queryable: false, state: "metered", entries: [],
+    current: true, added: true, enabled: true, todayTokens: 1_000,
+    todayUsage: { inputTokens: 1_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, unsplitTokens: 0 },
+    usageDays: allDays.slice(-7), usageRetentionDays: allDays, todayHours,
+  };
+  const state = {
+    ...payload("Qwen", [supplier30]),
+    poll: { intervalSeconds: 60, retentionDays: 30, usageHistoryDays: 7, quotaHistoryDays: 7 },
+  };
+  let quotaGets = 0;
+  const host = client(async (url) => {
+    if (String(url).includes("quota=1")) quotaGets++;
+    return response(state);
+  }, { clock: now });
+  let tree;
+  try {
+    tree = await mount(host);
+    await open(tree);
+    await expand(tree, "local:qwen");
+    await flush();
+    assert.equal(quotaGets, 1, "仅计量行在保留期长于 7 天时也为完整日历史取一次");
+
+    let row = rowOf(tree, "local:qwen");
+    let rangeSelect = row.findByProps({ className: "qm-today-line" }).findByType("select");
+    assert.deepEqual(rangeSelect.findAllByType("option").map(textOf),
+      ["今日", "近 7 天", "保留期内全部（30 天）"]);
+    assert.equal(textOf(row.findByProps({ className: "qm-today-text" })), "1.00K tokens");
+    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /今日 · 逐小时/);
+    assert.equal(row.findAllByProps({ className: "qm-chart-tick" }).map(textOf).join(","),
+      "04:00,08:00,12:00,16:00,20:00");
+    let plot = row.findByProps({ "data-qm-chart": "local:qwen" });
+    const barOf = (node) => node.findAll((child) => child.type === "rect"
+      && String(child.props.className).split(" ").includes("qm-chart-bar"));
+    assert.equal(barOf(plot).length, 1, "小时图只画 09 点有量的那根柱");
+
+    await act(async () => rangeSelect.props.onChange({ target: { value: "7d" } }));
+    row = rowOf(tree, "local:qwen");
+    assert.equal(textOf(row.findByProps({ className: "qm-today-text" })), "7.00K tokens");
+    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /近 7 天 · 按天/);
+    assert.equal(row.findAllByProps({ className: "qm-chart-tick" }).length, 7);
+    plot = row.findByProps({ "data-qm-chart": "local:qwen" });
+    assert.equal(barOf(plot).length, 7);
+    assert.equal(row.findAllByProps({ className: "qm-chart-value" }).length, 7);
+
+    rangeSelect = row.findByProps({ className: "qm-today-line" }).findByType("select");
+    await act(async () => rangeSelect.props.onChange({ target: { value: "all" } }));
+    row = rowOf(tree, "local:qwen");
+    assert.equal(textOf(row.findByProps({ className: "qm-today-text" })), "30.0K tokens");
+    assert.match(textOf(row.findByProps({ className: "qm-chart-cap" })), /保留期内全部 · 按天/);
+    assert.deepEqual(row.findAllByProps({ className: "qm-chart-tick" }).map(textOf),
+      ["12-02", "12-08", "12-16", "12-23", "12-30"], "30 天日图只标 5 个代表日期");
+    plot = row.findByProps({ "data-qm-chart": "local:qwen" });
+    assert.equal(barOf(plot).length, 30);
+    assert.equal(row.findAllByProps({ className: "qm-chart-value" }).length, 1, "30 根日柱只标峰值");
+    assert.equal(barOf(plot).filter((node) => String(node.props.className).includes("is-today")).length, 1,
+      "最后一根（今天）柱保持高亮");
   } finally { await act(async () => tree?.unmount()); }
 });
 
@@ -819,6 +907,8 @@ test("dense daily history labels only the peak bar", async () => {
     await open(tree);
     await expand(tree, "opencode");
     await flush();
+    const denseRange = rowOf(tree, "opencode").findByProps({ className: "qm-today-line" }).findByType("select");
+    await act(async () => denseRange.props.onChange({ target: { value: "7d" } }));
     const labels = rowOf(tree, "opencode").findAllByProps({ className: "qm-chart-value" });
     assert.equal(labels.length, 1, "超过 10 根柱只标峰值，避免标签互相压住");
     assert.equal(textOf(labels[0]), "12.0K");

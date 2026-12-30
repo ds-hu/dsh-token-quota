@@ -58,6 +58,8 @@ test("locale stays within the copy budget", () => {
   // （账号登录 / Account login），与 API Key、Management Key 并列；没有新增说明文字。
   // 217 → 218：账号登出是一种行状态（off + no-account），不能读成「尚未查询」；
   // 状态 pill 需要自己的标签（账号未登录 / Account signed out）。
-  assert.ok(zh.size <= 218, `中文词典 ${zh.size} 键，超出预算`);
-  assert.ok(en.size <= 218, `英文词典 ${en.size} 键，超出预算`);
+  // 218 → 222：展开表的区间档位与图表粒度需要四个标签——保留期内全部（短标题与带天数的选项）
+  // 以及逐小时／按天。全是数据标签，没有新增说明段落；今日/近 N 天继续复用既有键。
+  assert.ok(zh.size <= 222, `中文词典 ${zh.size} 键，超出预算`);
+  assert.ok(en.size <= 222, `英文词典 ${en.size} 键，超出预算`);
 });

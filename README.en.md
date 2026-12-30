@@ -13,12 +13,24 @@ English · [中文](README.md)
 
 ![The overview: suppliers with queryable quotas, and one usage-only row](docs/images/overview.png)
 
-Current version: **v2.8.0**. Requires **DSH ≥ 0.1.7-rc.2**; real desktop and Web verification runs on **DSH 0.2.0-rc.2**.
+Current version: **v2.9.0**. Requires **DSH ≥ 0.1.7-rc.2**; real desktop and Web verification runs on **DSH 0.2.0-rc.2**.
 
 The Plugins panel shows it as **Usage monitor** (Chinese **用量监控**): the icon is `icon.svg` in the package root, and the
 title and one-line description come from `meta` in `locale/zh.json` and `locale/en.json`.
 
 [npm](https://www.npmjs.com/package/@ds-hu/dsh-token-quota) · [Issues](https://github.com/ds-hu/dsh-token-quota/issues)
+
+## What's new in v2.9.0
+
+- **The trend chart follows the range picker**: expanded rows now offer Today, Last 7 days, and — when usage retention exceeds
+  7 days — All retained (N days). Today renders 24 hourly slots for the day and the other ranges are daily; the total,
+  normalised ratio, five-part bar, legend and chart switch together.
+- **Two cards with clearer hierarchy**: the expanded detail is now a summary card plus a trend card. The normalised ratio is
+  larger (17–19px), legend categories have more vertical room, long bar sets label only the peak, daily charts beyond 10
+  days show five representative date ticks, and narrow widths stack the cards automatically.
+- **Long-retention data**: the always-on state adds today's 24 hourly buckets; the full daily history within the retention
+  period is fetched on demand when a row is expanded. Quota-line clipping now follows the usage retention (the file itself
+  still keeps at most 14 days).
 
 ## What's new in v2.8.0
 
@@ -82,7 +94,7 @@ Earlier releases are recorded in [CHANGELOG](CHANGELOG.md).
 ## Install
 
 The plugin is published on npm as **`@ds-hu/dsh-token-quota`**. For offline deployment run `npm pack` in the source
-directory to get `ds-hu-dsh-token-quota-2.8.0.tgz` and install that archive. The package does not contain DeepSeek
+directory to get `ds-hu-dsh-token-quota-2.9.0.tgz` and install that archive. The package does not contain DeepSeek
 Harness itself; the first install may need to download dependencies.
 
 ### Windows desktop app
@@ -99,7 +111,7 @@ $desktopCli = 'D:\AI\DeepSeek- Harness\resources\runtime\cli\bin\dsh.cmd'
 For an offline install, pass the archive instead of the package name:
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.9.0.tgz').Path
 & $desktopCli plugin --profile desktop add "file:$archivePath"
 ```
 
@@ -122,14 +134,14 @@ Offline install (run `npm pack` first to get the archive):
 Linux / macOS:
 
 ```bash
-dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.8.0.tgz"
+dsh plugin --profile web add "file:$(pwd)/ds-hu-dsh-token-quota-2.9.0.tgz"
 dsh --profile web
 ```
 
 Windows PowerShell:
 
 ```powershell
-$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.8.0.tgz').Path
+$archivePath = (Resolve-Path './ds-hu-dsh-token-quota-2.9.0.tgz').Path
 dsh plugin --profile web add "file:$archivePath"
 dsh --profile web
 ```
@@ -213,13 +225,18 @@ backdrop or **Close** dismisses it and returns focus to the card.
 The overview lists the added suppliers with name, status, primary metric and today's count (a **usage only** row appears
 there too, with the status "usage only"), one expanded row at a time. The total above the list is the sum of those rows'
 today counts, so it can be checked row by row. An expanded row shows the metric tables grouped by quota, balance and
-report, today's five-part breakdown (a single five-part bar) with the **normalised ratio** ("cache hit : cache miss :
-output" with miss fixed at 1, e.g. `30.0 : 1.00 : 0.150`, three significant digits each), DeepSeek's billing-tier split,
-and a **combined bar-and-line chart**: bars are daily token counts, each non-empty bar is labelled (only the peak when the
-window is long) and the window total sits above the chart; lines are the remaining quota per window on the same time
-axis, broken where the percentage drops (a new window) with the current remaining percentage in the legend. Quota history
-is fetched on demand on the first expansion and reused for the rest of the panel session. The collapsed refresh history
-table shows the last 50 entries.
+report, a range-linked summary card and trend card, and DeepSeek's billing-tier split. The range picker offers Today
+and the last N days; when the usage retention exceeds 7 days it adds an **All retained** tier (with a retention of 7
+days or less that is the same data as the last N days, so no duplicate option is created). The selected range drives
+the token total, the **normalised ratio** ("cache hit : cache miss : output" with miss fixed at 1, e.g.
+`30.0 : 1.00 : 0.150`, three significant digits each), the five-part bar, its legend, and the **combined bar-and-line
+chart**: Today renders 24 hourly slots, while the other ranges use daily bars; the chart header gives the selected
+range's total and granularity, each non-empty bar is labelled (only the peak past 10 bars, and daily charts beyond 10
+days show five representative date ticks), and lines are the remaining quota per window on the same time axis, broken
+where the percentage drops (a new window). A metric with no sample inside the current time axis draws no line, while
+its legend still shows the latest remaining value. Quota history and the complete daily history for the retention
+period are fetched on demand on the first expansion and reused for the rest of the panel session; a change of
+retention or of the default window refetches them. The collapsed refresh history table shows the last 50 entries.
 
 The **Suppliers** tab lists the added directory, enable switches, configuration entries and a rescan; a collapsible
 **Global settings** block at the bottom holds the query interval, the usage retention and the holiday override (a
@@ -325,10 +342,12 @@ version 2 as unsupported and keeps the original file. The refresh history is kep
 Quota history lives next to it in `quota.json` (`version: 1`): the **change points of the used percentage** per supplier
 and metric (`[time, used %]`), with unchanged values not recorded. It is kept for **14 days**, at most 600 points per
 metric, sharing one debounced write and one short write lock with the usage file and merged across processes by time
-(merging twice does not double the points). It is transferred on demand: only the first expansion of a supplier requests
-`/state?quota=1`, which is clipped to the displayed window and downsampled to ≤120 points and reused for the rest of the
-panel session; the always-on card poll never carries it. A corrupt file or an unknown version is treated as "no history"
-and the file is preserved; the card and today's usage are unaffected.
+(merging twice does not double the points). It is transferred on demand: only expanding a supplier requests
+`/state?quota=1`, which is clipped to the usage retention (the file itself keeps at most 14 days), downsampled to ≤120
+points, and reused for the rest of the panel session; a change of retention or of the default window refetches it. The
+same request also delivers the complete daily token history for the retention period, while the always-on poll without
+`quota=1` carries only `usageDays` (at most 7 days) and today's 24 hourly buckets. A corrupt file or an unknown version
+is treated as "no history" and the file is preserved; the card and today's usage are unaffected.
 
 When upgrading from an old version, the plugin reads the `dsh-token-quota` / `quota-monitor` configuration from the old
 `settings.yaml` or `settings.yaml.imported` if the current row has no user configuration, and keeps the source file. The
@@ -343,8 +362,9 @@ together.
 - Only calls that go through the harness are observed; a local Codex CLI login and standalone CLI usage are out of scope.
 - When a supplier does not report a reset time, none is invented; unlimited quotas and unknown balances stay unknown.
 - The trend chart only covers what is stored locally: quota lines depend on samples taken while the plugin runs, so
-  history from before it was installed cannot be reconstructed. Quota history is kept for 14 days on disk and the
-  displayed window follows the usage retention (7 days by default); with no query in that window there is no point.
+  history from before it was installed cannot be reconstructed. Quota history is kept for 14 days on disk, so even
+  when the token retention is longer, a line can only cover the points actually sampled within those 14 days; with no
+  query in that period there is no point.
 - Local usage and a supplier's bill can differ because of period, time zone and scope.
 - Real balances, paid calls and admin/management-key accounts need to be verified separately with real credentials.
 - The HTTP endpoints target same-origin local access; exposing them through a reverse proxy needs separate work.
@@ -366,8 +386,8 @@ npm pack
 Real-host verification uses a separate data directory and profile and does not touch your daily configuration:
 
 ```powershell
-npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/desktop-v2-check'
-node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.8.0.tgz' --output '.scratch/web-v2-check'
+npm run test:desktop -- --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.9.0.tgz' --output '.scratch/desktop-v2-check'
+node scripts/verify-web.mjs --app 'C:/path/DeepSeek Harness.exe' --package 'C:/path/ds-hu-dsh-token-quota-2.9.0.tgz' --output '.scratch/web-v2-check'
 npm run test:lifecycle -- --app 'C:/path/DeepSeek Harness.exe' --output '.scratch/lifecycle-v2-check'
 ```
 
@@ -375,7 +395,7 @@ The output directory must not have been used before. Supplier parsing tests use 
 Web checks cover installation, the UI, configuration persistence and rescanning, and do not send chat messages or
 configure real supplier keys.
 
-[Windows desktop notes](docs/windows-desktop-adaptation.md) · [Single-panel refactor](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [v2.7.0 release record](docs/v2.7.0-release-execution.md) · [v2.8.0 release record](docs/v2.8.0-release-execution.md)
+[Windows desktop notes](docs/windows-desktop-adaptation.md) · [Single-panel refactor](docs/single-panel-refactor-execution.md) · [ADR-0002](docs/adr/0002-single-monitor-surface.md) · [v2.7.0 release record](docs/v2.7.0-release-execution.md) · [v2.8.0 release record](docs/v2.8.0-release-execution.md) · [v2.9.0 release record](docs/v2.9.0-release-execution.md)
 
 ## Credits
 
